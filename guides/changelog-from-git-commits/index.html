@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to write a changelog from git commits | Kitbench</title><meta name="description" content="A step-by-step, tested way to turn raw git history into a Keep a Changelog entry, with the exact git commands and the traps to avoid.">
+<meta property="og:title" content="How to write a changelog from git commits | Kitbench"><meta property="og:description" content="A step-by-step, tested way to turn raw git history into a Keep a Changelog entry, with the exact git commands and the traps to avoid.">
+<link rel="canonical" href="https://0xroachyeth.github.io/kitbench/guides/changelog-from-git-commits/">
+<link rel="stylesheet" href="/kitbench/style.css"></head><body>
+<header class="top"><a class="logo" href="/kitbench/">kit<span>bench</span></a>
+<nav><a href="/kitbench/#kits">Kits</a><a href="/kitbench/guides/">Guides</a><a href="/kitbench/free/">Free</a><a href="https://github.com/0xroachyeth/kitbench/issues">Support</a></nav></header>
+<main><h2>How to write a changelog from git commits</h2>
+<p>A good changelog answers one question for the reader: *what is different for me?* Commit history answers a different one: *what did the developers do?* This guide shows how to get from one to the other with plain git, in about ten minutes per release.</p>
+<p>Every command below was run on a sample repository with a tag, a feature, a fix, a breaking change and a docs-only commit.</p>
+<h3>1. Find the last release</h3>
+<pre><code>git describe --tags --abbrev=0</code></pre>
+<p>This prints the most recent tag reachable from your current commit, for example <code>v0.1.0</code>. If it prints an error, you have no tags yet; use the first commit as your starting point instead (<code>git rev-list --max-parents=0 HEAD</code>).</p>
+<h3>2. List what changed since then</h3>
+<pre><code>git log v0.1.0..HEAD --no-merges --pretty=&#x27;%h %s&#x27;</code></pre>
+<p>Sample output:</p>
+<pre><code>207bcef docs: typo
+00bdbcb feat!: drop Python 3.8 support
+0e8f0ec fix: crash on empty config
+f92de75 feat(cli): add --json flag</code></pre>
+<p><code>--no-merges</code> hides merge commits, which carry no information of their own. If you merge through pull requests on GitHub, the PR titles are often better than commit subjects; list them with <code>gh pr list --state merged --search "merged:&gt;=2026-01-01" --json number,title</code> (use the date of your last tag, from <code>git log -1 --format=%cs v0.1.0</code>).</p>
+<h3>3. Filter out noise</h3>
+<p>Readers don't care about typo fixes, CI tweaks or version bumps. Keep only the commits that change behaviour:</p>
+<pre><code>git log v0.1.0..HEAD --no-merges --pretty=&#x27;- %s (%h)&#x27; -E --grep=&#x27;^(feat|fix|perf)&#x27;</code></pre>
+<p>That keeps <code>feat</code>, <code>fix</code> and <code>perf</code> (including the <code>feat!:</code> and <code>feat(scope):</code> forms) and drops <code>docs: typo</code>. This only works if your team uses conventional-commit prefixes. If not, read the list from step 2 by hand; it is rarely more than a few dozen lines.</p>
+<h3>4. Find breaking changes</h3>
+<p>Breaking changes belong at the top of the entry, so find them first:</p>
+<pre><code>git log v0.1.0..HEAD --pretty=%B | grep -E &#x27;BREAKING CHANGE|^[a-z]+(\(.+\))?!:&#x27;</code></pre>
+<p>On the sample repo this prints the <code>feat!:</code> subject and its <code>BREAKING CHANGE: requires 3.9+</code> line. Both conventions (the <code>!</code> marker and the footer) are in common use, so search for both.</p>
+<p>Don't trust prefixes blindly. A commit labelled <code>fix:</code> that removes a flag is a breaking change. When a subject looks too small for what it claims, check <code>git show --stat &lt;hash&gt;</code>.</p>
+<h3>5. Sort into the Keep a Changelog groups</h3>
+<p>The <a href="https://keepachangelog.com">Keep a Changelog</a> format uses six headings: <strong>Added</strong>, <strong>Changed</strong>, <strong>Deprecated</strong>, <strong>Removed</strong>, <strong>Fixed</strong>, <strong>Security</strong>. Use only the ones you need.</p>
+<p>| Commit looks like | Goes under | |---|---| | <code>feat: ...</code> | Added | | <code>fix: ...</code> | Fixed | | <code>perf:</code> or <code>refactor:</code> with a visible effect | Changed | | <code>feat!:</code> / <code>BREAKING CHANGE</code> | Changed or Removed, marked <strong>Breaking</strong> | | fixes for a vulnerability | Security |</p>
+<h3>6. Rewrite each line for the user</h3>
+<p>This is the step that makes a changelog useful. Translate, don't paste:</p>
+<p>| Commit subject | Changelog line | |---|---| | <code>fix: crash on empty config</code> | Fixed a crash when the config file is empty. | | <code>feat(cli): add --json flag</code> | Added a <code>--json</code> flag to print results as JSON. | | <code>feat!: drop Python 3.8 support</code> | <strong>Breaking:</strong> Python 3.9 or newer is now required. |</p>
+<p>Rules of thumb: present or past tense consistently, one line per change, no commit hashes, and say what the user can now do or no longer needs to worry about. Merge related items.</p>
+<h3>7. Pick the version number</h3>
+<p>Semantic versioning in one paragraph: a breaking change bumps the major number (<code>1.4.2</code> → <code>2.0.0</code>), a new feature bumps the minor (<code>1.4.2</code> → <code>1.5.0</code>), and only fixes bump the patch (<code>1.4.2</code> → <code>1.4.3</code>). While you are on <code>0.x</code>, a breaking change usually bumps the minor instead. The sample repo has a breaking change on <code>0.1.0</code>, so the next release is <code>0.2.0</code>.</p>
+<h3>8. Write the entry</h3>
+<p>Add this above the previous release in <code>CHANGELOG.md</code>:</p>
+<pre><code>## [0.2.0] - 2026-12-12
+
+### Changed
+- **Breaking:** Python 3.9 or newer is now required.
+
+### Added
+- Added a `--json` flag to print results as JSON.
+
+### Fixed
+- Fixed a crash when the config file is empty.</code></pre>
+<p>If the file doesn't exist, start it with a header:</p>
+<pre><code># Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).</code></pre>
+<p>Then tag the release so the next run of step 1 finds it:</p>
+<pre><code>git tag v0.2.0</code></pre>
+<h3>Traps worth knowing</h3>
+<ul><li><strong>Squash merges</strong> collapse a branch into one commit whose subject may be the PR title. That's fine, but check that the title describes the final result.</li><li><strong>Reverts:</strong> if a commit and its revert are both in range, neither belongs in the entry.</li><li><strong>Secrets in commit messages</strong> happen. Skim the list before you publish it anywhere.</li><li><strong>Commit subjects can disagree with their diffs.</strong> Trust the diff.</li></ul>
+<h3>Automating it</h3>
+<p>The steps above are mechanical enough to script, but the judgement calls (is this breaking? what does the user actually notice?) are where a script goes wrong. The <code>/changelog</code> skill in the <a href="https://0xroachyeth.github.io/kitbench/">Solo Builder Pack</a> runs these same steps in Claude Code, classifies by reading the diffs, flags subject/diff mismatches and writes the entry for you to review. A free copy of <code>/changelog</code> is on the <a href="https://0xroachyeth.github.io/kitbench/free/">free samples page</a> if you want to try it first.</p>
+<p>If you'd rather stay manual, the eight steps take about ten minutes once you've done them twice.</p></main>
+<footer>Kitbench: tested kits for builders. 30-day no-questions refunds via <a href="https://github.com/0xroachyeth/kitbench/issues">support</a>.</footer>
+</body></html>
