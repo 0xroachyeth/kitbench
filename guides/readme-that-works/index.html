@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to write a README whose commands actually work | Kitbench</title><meta name="description" content="A tested, step-by-step way to check every command in your README in a clean environment, plus a structure that gets a stranger to a first result in three commands.">
+<meta property="og:title" content="How to write a README whose commands actually work | Kitbench"><meta property="og:description" content="A tested, step-by-step way to check every command in your README in a clean environment, plus a structure that gets a stranger to a first result in three commands.">
+<link rel="canonical" href="https://0xroachyeth.github.io/kitbench/guides/readme-that-works/">
+<link rel="stylesheet" href="/kitbench/style.css"></head><body>
+<header class="top"><a class="logo" href="/kitbench/">kit<span>bench</span></a>
+<nav><a href="/kitbench/#kits">Kits</a><a href="/kitbench/guides/">Guides</a><a href="/kitbench/free/">Free</a><a href="https://github.com/0xroachyeth/kitbench/issues">Support</a></nav></header>
+<main><h2>How to write a README whose commands actually work</h2>
+<p>The most common README failure isn't bad prose. It's an install command that doesn't work, written by someone whose machine already had everything installed. This guide shows how to find those failures in about ten minutes, then how to structure the README so a stranger reaches a first result fast.</p>
+<p>The examples below were run on a tiny Python project, but the method is the same for any language.</p>
+<h3>1. Start from a README you suspect</h3>
+<p>Our sample project is a package called <code>greeter</code> with this README:</p>
+<pre><code># greeter
+pip install greeter
+greeter Ada</code></pre>
+<p>It looks fine. It was never run by anyone except the author.</p>
+<h3>2. Run every command in a clean environment</h3>
+<p>Create a throwaway environment so nothing on your machine can hide a problem:</p>
+<pre><code>python3 -m venv /tmp/readme-check
+. /tmp/readme-check/bin/activate</code></pre>
+<p>(Node: use a fresh temp directory and <code>npm install</code> there. Any language: a new container works too.)</p>
+<p>Now copy each command from the README, in order, exactly as written.</p>
+<pre><code>pip install greeter
+greeter Ada</code></pre>
+<p>What happened in our test:</p>
+<ul><li><code>pip install greeter</code> did not install our project. It tried to install an unrelated package with the same name from PyPI, and the build failed. The project was never published under that name.</li><li>After installing from the checkout with <code>pip install .</code>, <code>greeter Ada</code> still failed with <code>greeter: command not found</code>, because the project defines no console script. Only <code>python -m greeter Ada</code> works.</li></ul>
+<p>Two broken lines in a three-line README. Neither would ever show up on the author's machine.</p>
+<h3>3. Fix the instruction, not just the wording</h3>
+<p>For each failure, change what the user types until it works from scratch:</p>
+<pre><code>git clone https://github.com/you/greeter &amp;&amp; cd greeter
+python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+pip install .
+python -m greeter Ada</code></pre>
+<p>Output:</p>
+<pre><code>Hello, Ada!</code></pre>
+<p>Re-run the whole block in a *new* clean environment. Don't trust a fix you only tested in the environment where you made it.</p>
+<h3>4. Structure that gets a stranger to a result</h3>
+<p>In order:</p>
+<ul><li><strong>Title and a one-sentence pitch.</strong> What it does and for whom, in the first two lines.</li><li><strong>Sample output.</strong> Paste real output (as above) or a screenshot you actually captured. Never mock one up.</li><li><strong>Quickstart.</strong> First useful result in three commands or fewer.</li><li><strong>Usage by task.</strong> Headings like "Greet someone by name", not function names.</li><li><strong>Options.</strong> A table of flags or settings with defaults.</li><li><strong>Requirements.</strong> OS and runtime versions you actually tested.</li><li><strong>Troubleshooting.</strong> The real failures you hit in step 2 are the first entries.</li><li><strong>License.</strong></li></ul>
+<p>Short sentences. Code blocks that can be pasted as they are. Skip badges that carry no information.</p>
+<h3>5. A checklist before you publish</h3>
+<p>| Check | How | |---|---| | Every command ran in a clean environment | Step 2 | | The package name in <code>install</code> is the one users will really get | Search the registry for the name | | Requirements list versions you tested | Run it on the oldest one you claim | | Links resolve | <code>curl -sI &lt;url&gt; | head -1</code> | | Sample output is real | Paste, don't write |</p>
+<h3>6. Make it a habit</h3>
+<p>Re-run the clean-environment check before every release. READMEs go stale the moment a flag is renamed.</p>
+<p>If you use Claude Code, the <code>/readme-polish</code> skill in the Kitbench Solo Builder Pack does this loop for you: it scores the README against the checklist above, runs the commands in a throwaway environment, and drafts a fixed version for your approval. The method works fine by hand, though, as shown above.</p>
+<h3>Common traps</h3>
+<ul><li><strong>Name collisions.</strong> Your project name may already exist on PyPI or npm. <code>pip install &lt;name&gt;</code> then installs someone else's code. Check before you write the line.</li><li><strong>Global tools you forgot you had.</strong> A command that works only because of a tool installed years ago. A clean environment exposes it; add it to Requirements.</li><li><strong>Commands that need the repo cloned.</strong> If the install line only works inside a checkout, say so, and put <code>git clone</code> first.</li><li><strong>Entry points.</strong> If the README says <code>greeter</code>, the project must define that command. Otherwise document <code>python -m greeter</code>.</li><li><strong>Copy-paste breakage.</strong> Smart quotes and <code>$</code> prompts in code blocks break pasting. Leave the prompt out.</li></ul></main>
+<footer>Kitbench: tested kits for builders. 30-day no-questions refunds via <a href="https://github.com/0xroachyeth/kitbench/issues">support</a>.</footer>
+</body></html>
