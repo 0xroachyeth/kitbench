@@ -1,0 +1,56 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to check a git repo for leaked secrets before you make it public | Kitbench</title><meta name="description" content="Three git and grep commands that find API keys in your files and in your commit history, what each one misses, and what to do if you find a live key.">
+<meta property="og:title" content="How to check a git repo for leaked secrets before you make it public | Kitbench"><meta property="og:description" content="Three git and grep commands that find API keys in your files and in your commit history, what each one misses, and what to do if you find a live key.">
+<link rel="canonical" href="https://0xroachyeth.github.io/kitbench/guides/find-secrets-before-you-push/">
+<link rel="stylesheet" href="/kitbench/style.css"></head><body>
+<header class="top"><a class="logo" href="/kitbench/">kit<span>bench</span></a>
+<nav><a href="/kitbench/#kits">Kits</a><a href="/kitbench/guides/">Guides</a><a href="/kitbench/free/">Free</a><a href="https://github.com/0xroachyeth/kitbench/issues">Support</a></nav></header>
+<main><h2>How to check a git repo for leaked secrets before you make it public</h2>
+<p>You are about to open-source a project, push it to a public remote, or hand it to a client. The question is simple: <strong>is there a key, token or password anywhere in this repo, including old commits?</strong></p>
+<p>The history part is what people forget. Deleting a key in a later commit does not remove it from the repository; anyone who clones can read it. This guide uses only <code>git</code> and <code>grep</code>, so it works anywhere. Every command below was run on a small sample repo with a planted fake key, and the output shown is what came back.</p>
+<h3>The sample repo</h3>
+<p>The test repo had two commits. The first committed <code>config.py</code> containing a Stripe-style key (<code>sk_live_...</code>, fake). The second replaced it with an environment lookup, and added <code>notes.txt</code> containing the AWS documentation example key <code>AKIAIOSFODNN7EXAMPLE</code>. The second commit is the classic "I fixed it" commit, and it is exactly the case where history still leaks.</p>
+<h3>Step 1: Search the files you have now</h3>
+<pre><code>grep -rnE --exclude-dir=.git \
+  &#x27;(sk_live_|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----)&#x27; .</code></pre>
+<p>Output on the sample repo:</p>
+<pre><code>./notes.txt:1:AWS=AKIAIOSFODNN7EXAMPLE</code></pre>
+<p>It found the AWS key in the working tree and, correctly, did not flag <code>config.py</code>, which no longer contains a key. If you feel safe now, that is the trap. Go to step 2.</p>
+<p>The patterns cover Stripe live keys, AWS access key IDs, GitHub classic tokens and PEM private keys. Add your own provider's prefix to the list (for example <code>xox[bp]-</code> for Slack). Generic words like <code>password =</code> give a lot of false positives, so read those separately and don't mix them into the first pass.</p>
+<h3>Step 2: Search the entire history</h3>
+<pre><code>git log -p --all -G&#x27;(sk_live_|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|BEGIN [A-Z ]*PRIVATE KEY)&#x27; \
+  --pretty=format:&#x27;commit %h %s&#x27; | grep -E &#x27;^(commit|[+-].*(sk_live_|AKIA))&#x27;</code></pre>
+<p><code>-G</code> makes git show only commits whose diff matches the regex, and <code>--all</code> covers every branch and tag. Output:</p>
+<pre><code>commit fd75725 move key to env
+-API_KEY = &quot;sk_live_XXXXXXXXXXXXXXXX&quot;
++AWS=AKIAIOSFODNN7EXAMPLE
+commit defc4fd init
++API_KEY = &quot;sk_live_XXXXXXXXXXXXXXXX&quot;</code></pre>
+<p>There it is: the key was added in <code>defc4fd</code> and removed (the <code>-</code> line) in <code>fd75725</code>. A working-tree search never shows the first one.</p>
+<p>To get just the list of commits for one specific string:</p>
+<pre><code>git log --all -S&#x27;sk_live_&#x27; --oneline</code></pre>
+<p><code>-S</code> finds commits that changed the number of occurrences of the string, which is the quickest way to answer "when did this get in, and when did it go out?"</p>
+<h3>Step 3: Look for files that should never be committed</h3>
+<p>Secrets are not always inside source files. Check for environment and key files, both tracked now and committed at any time:</p>
+<pre><code>git ls-files | grep -E &#x27;(^|/)\.env&#x27;
+git log --all --name-only --pretty=format: | sort -u | grep -E &#x27;\.(env|pem|key)$|^\.env&#x27;</code></pre>
+<p>On the sample repo, after a <code>.env</code> file was force-added, both printed <code>.env</code>. The second command matters most, because it also lists files you deleted long ago.</p>
+<p>To stop it happening again, ignore the file and untrack it:</p>
+<pre><code>echo &quot;.env&quot; &gt; .gitignore
+git rm --cached .env
+git check-ignore -v .env     # prints the rule that ignores it</code></pre>
+<p><code>git rm --cached</code> removes it from the index but leaves your local copy. Afterwards <code>git ls-files | grep -c '^.env$'</code> printed <code>0</code>.</p>
+<h3>What these commands miss</h3>
+<p>Be honest about the limits before you rely on this:</p>
+<ul><li><strong>Unknown formats.</strong> A regex finds only the formats you listed. Database URLs with embedded passwords, or random-looking internal tokens, need their own patterns.</li><li><strong>Encoded or split strings.</strong> A base64-encoded key, or one split across two lines, will not match.</li><li><strong>Other places.</strong> Issue text, CI logs, build artifacts and git stashes are not covered by the above. Run <code>git stash list</code> too.</li><li><strong>Dedicated scanners are better at breadth.</strong> Tools such as gitleaks or trufflehog ship hundreds of patterns. They were not installed in the test environment, so this guide does not claim their output. If you can install one, run it as well; the commands above still give you a fast first pass with no install.</li></ul>
+<h3>If you find a live key: rotate first</h3>
+<p>Order matters:</p>
+<ul><li><strong>Revoke or rotate the key at the provider.</strong> Do this before anything else. Once it was ever pushed anywhere, assume it was copied.</li><li>Only then consider rewriting history to remove it (with <code>git filter-repo</code> or similar). Rewriting does not un-leak a key, it only stops new readers finding it, and it breaks everyone else's clones.</li><li>Add the pattern to a pre-commit check so it cannot recur.</li></ul>
+<p>If the repo was never pushed, rewriting history before the first push is fine and clean. If it was pushed, rotation is the only real fix.</p>
+<h3>Automate the check</h3>
+<p>Put the first command in a pre-push habit, or let a skill do the whole pre-release pass. The <code>/ship-check</code> skill in the Kitbench Solo Builder Pack runs a secret scan alongside tests, lint, build and version checks, and ends in a GO / NO-GO verdict with file and line for each problem. You don't need it for this guide, though: the three steps above are complete on their own.</p>
+<h3>Checklist</h3>
+<ul><li>[ ] Working-tree grep returns nothing you didn't expect</li><li>[ ] History search (<code>git log -p --all -G...</code>) returns nothing, or every hit was rotated</li><li>[ ] No <code>.env</code>, <code>.pem</code> or <code>.key</code> file ever committed</li><li>[ ] <code>.env</code> is in <code>.gitignore</code></li><li>[ ] Any key that ever appeared in history has been revoked</li></ul></main>
+<footer>Kitbench: tested kits for builders. 30-day no-questions refunds via <a href="https://github.com/0xroachyeth/kitbench/issues">support</a>.</footer>
+</body></html>
