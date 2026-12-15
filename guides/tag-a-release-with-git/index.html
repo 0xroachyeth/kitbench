@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to tag a release in git (and push the tag correctly) | Kitbench</title><meta name="description" content="A tested walkthrough of annotated tags, finding what changed since the last tag, and the push mistake that leaves your tag only on your laptop.">
+<meta property="og:title" content="How to tag a release in git (and push the tag correctly) | Kitbench"><meta property="og:description" content="A tested walkthrough of annotated tags, finding what changed since the last tag, and the push mistake that leaves your tag only on your laptop.">
+<link rel="canonical" href="https://0xroachyeth.github.io/kitbench/guides/tag-a-release-with-git/">
+<link rel="stylesheet" href="/kitbench/style.css"></head><body>
+<header class="top"><a class="logo" href="/kitbench/">kit<span>bench</span></a>
+<nav><a href="/kitbench/#kits">Kits</a><a href="/kitbench/guides/">Guides</a><a href="/kitbench/free/">Free</a><a href="https://github.com/0xroachyeth/kitbench/issues">Support</a></nav></header>
+<main><h2>How to tag a release in git (and push the tag correctly)</h2>
+<p>A release tag is a permanent name for one commit. Done right, anyone can check out exactly what you shipped. Done wrong, the tag points at the wrong commit or never leaves your machine. Every command below was run on a small throwaway repo with a local bare repo as <code>origin</code>.</p>
+<h3>1. Find the last release and what changed since</h3>
+<pre><code>git describe --tags --abbrev=0
+# v0.1.0
+git log v0.1.0..HEAD --oneline
+# 1d47cce feat: add export
+# b31ac8c fix: handle empty input</code></pre>
+<p><code>git describe --tags --abbrev=0</code> prints the nearest tag reachable from <code>HEAD</code>. The range <code>v0.1.0..HEAD</code> lists commits made since it. If you use conventional commit prefixes, you can count features and fixes to choose the next version:</p>
+<pre><code>git log v0.1.0..HEAD --format=%s | grep -E &#x27;^feat&#x27; | wc -l
+# 1</code></pre>
+<p>With semantic versioning, a new feature means a minor bump (0.1.0 → 0.2.0), a fix only means a patch bump, and a breaking change means a major bump.</p>
+<h3>2. Bump the version, commit, then tag that commit</h3>
+<p>Tag after the version-bump commit, so the tagged commit contains the new version number:</p>
+<pre><code>sed -i &#x27;s/0.1.0/0.2.0/&#x27; package.json
+git commit -am &quot;chore: release 0.2.0&quot;
+git tag -a v0.2.0 -m &quot;v0.2.0&quot;</code></pre>
+<p>Use <code>-a</code> (annotated). An annotated tag stores the tagger, date and message:</p>
+<pre><code>git tag -n
+# v0.1.0          v0.1.0
+# v0.2.0          v0.2.0
+git show v0.2.0 --stat | head -4
+# tag v0.2.0
+# Tagger: ...</code></pre>
+<p>A lightweight tag (<code>git tag v0.2.0</code> with no <code>-a</code>) is only a pointer with no metadata. It works, but <code>git describe</code> ignores it by default and <code>--follow-tags</code> (below) won't push it.</p>
+<h3>3. Fixing a wrong tag before you push</h3>
+<p>Git refuses to overwrite an existing tag:</p>
+<pre><code>git tag v0.2.0
+# fatal: tag &#x27;v0.2.0&#x27; already exists</code></pre>
+<p>If the tag has not been pushed, delete it and recreate it on the right commit:</p>
+<pre><code>git tag -d v0.2.0
+git tag -a v0.2.0 -m &quot;v0.2.0&quot; &lt;correct-commit&gt;</code></pre>
+<p>Don't move a tag that others may have fetched. Cut a new patch version instead.</p>
+<h3>4. Push the tag (the step people forget)</h3>
+<p><code>git push</code> alone does not send tags. Push the tag by name:</p>
+<pre><code>git push origin v0.2.0
+git ls-remote --tags origin
+# ...refs/tags/v0.2.0</code></pre>
+<p>Or push your branch and its annotated tags together:</p>
+<pre><code>git push --follow-tags origin</code></pre>
+<p>In my test I had also created a lightweight tag named <code>lw</code>. After <code>--follow-tags</code>, <code>git ls-remote --tags origin</code> did not list it. Only annotated tags are pushed this way, which is another reason to always use <code>-a</code>.</p>
+<h3>5. Verify from a fresh clone</h3>
+<p>The last check is what a user would see:</p>
+<pre><code>git clone &lt;your-repo-url&gt; /tmp/verify &amp;&amp; cd /tmp/verify
+git checkout v0.2.0
+cat package.json   # shows version 0.2.0</code></pre>
+<p>If the version printed doesn't match the tag, you tagged before the bump commit.</p>
+<h3>A pre-tag checklist</h3>
+<ul><li>Working tree is clean (<code>git status --short</code> prints nothing).</li><li>Tests pass on the exact commit you're tagging.</li><li>No secrets in the diff or history (see our guide on finding secrets before you push).</li><li>The changelog entry exists and matches the commits in <code>last-tag..HEAD</code>.</li><li>The tag is annotated and has been pushed.</li></ul>
+<h3>Automating the chores</h3>
+<p>The Solo Builder Pack's <code>ship-check</code> skill runs this kind of pre-release checklist (clean tree, tests, secrets, debug leftovers) and prints a GO/NO-GO table, and its <code>changelog</code> skill drafts the entry from <code>last-tag..HEAD</code>. You don't need it for any of the commands above, since plain git covers the whole flow.</p></main>
+<footer>Kitbench: tested kits for builders. 30-day no-questions refunds via <a href="https://github.com/0xroachyeth/kitbench/issues">support</a>.</footer>
+</body></html>
